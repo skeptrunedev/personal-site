@@ -5,6 +5,8 @@
   "main": "worker.js",
   "assets": {
     "directory": "./dist",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // Video goes through worker.js so byte-range requests get 206 responses.
+    "run_worker_first": ["/_astro/*.mp4"]
   }
 }

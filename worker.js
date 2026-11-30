@@ -1,3 +1,49 @@
+// Workers static assets ignore Range and answer every request with 200 and the whole file, but
+// Safari and iOS only play video when byte ranges come back as 206 Partial Content. wrangler.jsonc
+// runs this Worker first for video paths so it can answer ranges itself.
+// https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
+const serveMedia = async (request, env) => {
+  const asset = await env.ASSETS.fetch(request);
+  const range = request.headers.get("range");
+  const ifRange = request.headers.get("if-range");
+  const wantsRange =
+    asset.status === 200 &&
+    request.method === "GET" &&
+    range &&
+    (!ifRange || ifRange === asset.headers.get("etag"));
+
+  if (!wantsRange) {
+    const response = new Response(asset.body, asset);
+    if (asset.ok) response.headers.set("Accept-Ranges", "bytes");
+    return response;
+  }
+
+  const body = await asset.arrayBuffer();
+  const size = body.byteLength;
+  const headers = new Headers(asset.headers);
+  headers.delete("content-length");
+  headers.set("Accept-Ranges", "bytes");
+
+  // One range per request; a multi-range or malformed header is allowed to get the whole file.
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!match || (match[1] === "" && match[2] === "")) {
+    return new Response(body, { status: 200, headers });
+  }
+
+  const [start, end] =
+    match[1] === ""
+      ? [Math.max(0, size - Number(match[2])), size - 1]
+      : [Number(match[1]), Math.min(match[2] === "" ? size - 1 : Number(match[2]), size - 1)];
+
+  if (start >= size || start > end) {
+    headers.set("Content-Range", `bytes */${size}`);
+    return new Response(null, { status: 416, headers });
+  }
+
+  headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
+  return new Response(body.slice(start, end + 1), { status: 206, headers });
+};
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -5,6 +51,10 @@ export default {
     if (url.hostname === "skeptrune.com") {
       url.hostname = "www.skeptrune.com";
       return Response.redirect(url.toString(), 301);
+    }
+
+    if (url.pathname.endsWith(".mp4")) {
+      return serveMedia(request, env);
     }
 
     const redirects = {
