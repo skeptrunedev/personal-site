@@ -1,5 +1,6 @@
 ---
 import ImageFourSquareWorktrees from "@components/blog/UsingGitWorktreesWithAI/ImageFourSquareWorktrees.astro";
+import CopyMarkdownButton from "@components/CopyMarkdownButton.astro";
 import SimpleLayout from "@layouts/Simple.astro";
 import { Image } from "astro:assets";
 import { getCollection, render } from "astro:content";
@@ -79,7 +80,7 @@ const imageUrl = i18n.coverImage
         )
       }, {i18n.author}
     </div>
-    <div class="flex flex-row flex-wrap gap-2 mt-0">
+    <div class="flex flex-row flex-wrap items-center gap-2 mt-0">
       {
         i18n.categories.map((cat: string) => (
           <a href={`/posts/${cat}/`}>
@@ -87,6 +88,9 @@ const imageUrl = i18n.coverImage
           </a>
         ))
       }
+      <span class="ml-auto">
+        <CopyMarkdownButton title={i18n.title} url={new URL(`/posts/${entry.id}/`, SiteUrl).href} />
+      </span>
     </div>
     <h1 class="!mt-2">{i18n.title}</h1>
     {
@@ -107,10 +111,12 @@ const imageUrl = i18n.coverImage
         </div>
       )
     }
-    <Content
-      components={{
-        ImageFourSquareWorktrees,
-      }}
-    />
+    <div data-post-body>
+      <Content
+        components={{
+          ImageFourSquareWorktrees,
+        }}
+      />
+    </div>
   </article>
 </SimpleLayout>

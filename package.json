@@ -28,6 +28,7 @@
     "sanitize-html": "2.17.0",
     "tailwindcss": "4.1.13",
     "three": "0.180.0",
+    "turndown": "7.2.5",
     "typescript": "^5.9.2"
   },
   "devDependencies": {
@@ -37,6 +38,7 @@
     "@types/d3-sankey": "0.12.4",
     "@types/plotly.js": "3.0.6",
     "@types/three": "0.180.0",
+    "@types/turndown": "5.0.6",
     "@wcj/html-to-markdown-cli": "^2.1.0",
     "vite-plugin-devtools-json": "1.0.0",
     "wrangler": "4.40.2"

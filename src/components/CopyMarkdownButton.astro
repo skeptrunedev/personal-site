@@ -1,0 +1,194 @@
+---
+import { Icon } from "astro-icon/components";
+
+interface Props {
+  title: string;
+  url: string;
+}
+
+const { title, url } = Astro.props;
+---
+
+<button
+  type="button"
+  class="copy-markdown"
+  data-copy-markdown
+  data-title={title}
+  data-url={url}
+>
+  <Icon name="bi:markdown" aria-hidden="true" />
+  <span data-copy-markdown-label aria-live="polite">Copy as markdown</span>
+</button>
+
+<script>
+  import TurndownService from "turndown";
+
+  const LABEL = "Copy as markdown";
+
+  const turndown = new TurndownService({
+    headingStyle: "atx",
+    codeBlockStyle: "fenced",
+    bulletListMarker: "-",
+  });
+
+  // Interactive demos and charts have no markdown form.
+  turndown.remove(["script", "style", "noscript", "button", "input", "select", "textarea", "form", "canvas"]);
+  turndown.remove((node) => node.nodeName === "svg");
+
+  // Shiki renders each code block as <pre data-language>, so the fence keeps its language.
+  turndown.addRule("shikiCodeBlock", {
+    filter: (node) => node.nodeName === "PRE" && node.hasAttribute("data-language"),
+    replacement: (_content, node) => {
+      const pre = node as HTMLElement;
+      const code = (pre.textContent ?? "").replace(/\n$/, "");
+      const longestRun = Math.max(2, ...(code.match(/`+/g) ?? []).map((run) => run.length));
+      const fence = "`".repeat(longestRun + 1);
+      return `\n\n${fence}${pre.dataset.language}\n${code}\n${fence}\n\n`;
+    },
+  });
+
+  // Turndown escapes a leading "1." so it can't start a list, but heading text never can.
+  turndown.addRule("heading", {
+    filter: ["h1", "h2", "h3", "h4", "h5", "h6"],
+    replacement: (content, node) => {
+      const level = Number(node.nodeName.charAt(1));
+      return `\n\n${"#".repeat(level)} ${content.replace(/^(\d+)\\\./, "$1.")}\n\n`;
+    },
+  });
+
+  // Turndown's own list rule pads markers to four characters ("-   item"); write them the way
+  // the posts are authored ("- item", "1. item") and indent continuation lines to match.
+  turndown.addRule("listItem", {
+    filter: "li",
+    replacement: (content, node, options) => {
+      const list = node.parentNode as HTMLElement;
+      const start = Number(list.getAttribute("start") ?? 1);
+      const prefix =
+        list.nodeName === "OL"
+          ? `${start + Array.prototype.indexOf.call(list.children, node)}. `
+          : `${options.bulletListMarker} `;
+      const isParagraph = /\n$/.test(content);
+      const item = content.replace(/^\n+|\n+$/g, "") + (isParagraph ? "\n" : "");
+      return prefix + item.replace(/\n/gm, `\n${" ".repeat(prefix.length)}`) + (node.nextSibling ? "\n" : "");
+    },
+  });
+
+  // Links and images point at absolute URLs so the markdown still works pasted elsewhere,
+  // and headings drop the self-link rehype-autolink-headings wraps around their text.
+  turndown.addRule("link", {
+    filter: (node) => node.nodeName === "A" && node.hasAttribute("href"),
+    replacement: (content, node) => {
+      const link = node as HTMLAnchorElement;
+      const isHeadingAnchor =
+        /^H[1-6]$/.test(link.parentElement?.nodeName ?? "") && link.getAttribute("href")!.startsWith("#");
+      if (isHeadingAnchor) return content;
+      if (!content.trim()) return "";
+      return `[${content}](${link.href.replace(/[()]/g, "\\$&")})`;
+    },
+  });
+
+  turndown.addRule("image", {
+    filter: "img",
+    replacement: (_content, node) => {
+      const image = node as HTMLImageElement;
+      const alt = image.alt.replace(/\s+/g, " ").trim();
+      return image.src ? `![${alt}](${image.src})` : "";
+    },
+  });
+
+  turndown.addRule("video", {
+    filter: "video",
+    replacement: (_content, node) => {
+      const video = node as HTMLVideoElement;
+      const src = video.querySelector("source")?.src || video.src;
+      return src ? `\n\n[${video.getAttribute("aria-label") ?? "Video"}](${src})\n\n` : "";
+    },
+  });
+
+  // Whitespace between inline components and blocks can leave blank-looking lines behind.
+  // Tidy them everywhere except inside code fences, whose blank lines are part of the code.
+  const CODE_FENCE = /^(`{3,})[^\n]*\n[\s\S]*?\n\1$/gm;
+
+  const tidyProse = (prose: string) => prose.replace(/^[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n");
+
+  const tidy = (markdown: string) => {
+    let result = "";
+    let proseStart = 0;
+    for (const fence of markdown.matchAll(CODE_FENCE)) {
+      result += tidyProse(markdown.slice(proseStart, fence.index)) + fence[0];
+      proseStart = fence.index + fence[0].length;
+    }
+    return result + tidyProse(markdown.slice(proseStart));
+  };
+
+  const postMarkdown = (button: HTMLElement) => {
+    const body = document.querySelector<HTMLElement>("[data-post-body]");
+    if (!body) throw new Error("No post body on this page");
+    return `# ${button.dataset.title}\n\nSource: ${button.dataset.url}\n\n${tidy(turndown.turndown(body))}\n`;
+  };
+
+  const resetTimers = new WeakMap<HTMLElement, number>();
+
+  const showLabel = (button: HTMLElement, text: string) => {
+    const label = button.querySelector("[data-copy-markdown-label]");
+    if (label) label.textContent = text;
+    window.clearTimeout(resetTimers.get(button));
+    resetTimers.set(
+      button,
+      window.setTimeout(() => {
+        if (label) label.textContent = LABEL;
+      }, 2000),
+    );
+  };
+
+  // Delegated from the document so it keeps working across ClientRouter page swaps.
+  document.addEventListener("click", async (event) => {
+    const button = (event.target as Element | null)?.closest<HTMLElement>("[data-copy-markdown]");
+    if (!button) return;
+    try {
+      await navigator.clipboard.writeText(postMarkdown(button));
+      showLabel(button, "Copied");
+    } catch (error) {
+      console.error("Copy as markdown failed", error);
+      showLabel(button, "Copy failed");
+    }
+  });
+</script>
+
+<style>
+  /* A quiet outline in the link color, so it doesn't compete with the global filled button. */
+  .copy-markdown {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--color-amber-700);
+    background: transparent;
+    border: 1px solid color-mix(in oklab, var(--color-amber-700) 45%, transparent);
+    border-radius: 0.375rem;
+    box-shadow: none;
+  }
+
+  .copy-markdown:hover {
+    background: color-mix(in oklab, var(--color-amber-700) 8%, transparent);
+    border-color: var(--color-amber-700);
+  }
+
+  .copy-markdown:focus-visible {
+    outline: 2px solid var(--color-amber-500);
+    outline-offset: 2px;
+  }
+
+  :global([data-theme="dark"]) .copy-markdown {
+    color: var(--color-amber-500);
+    border-color: color-mix(in oklab, var(--color-amber-500) 45%, transparent);
+  }
+
+  :global([data-theme="dark"]) .copy-markdown:hover {
+    background: color-mix(in oklab, var(--color-amber-500) 12%, transparent);
+    border-color: var(--color-amber-500);
+  }
+</style>
