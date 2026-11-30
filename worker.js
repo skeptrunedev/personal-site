@@ -120,7 +120,15 @@ export default {
       return null;
     };
 
-    if (prefersMarkdown) {
+    // Private drafts are unlisted and must never be indexed or cached by shared caches.
+    if (url.pathname.startsWith("/posts/private-")) {
+      const response = await tryServeContent("html");
+      if (response) {
+        response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+        response.headers.set("Cache-Control", "private, no-store");
+        return response;
+      }
+    } else if (prefersMarkdown) {
       const markdownResponse = await tryServeContent("markdown");
       if (markdownResponse) return markdownResponse;
 

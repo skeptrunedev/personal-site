@@ -8,9 +8,11 @@ import { SiteUrl } from "src/theme.config";
 export async function getStaticPaths() {
   const allPosts = await getCollection(
     "blogPosts",
-    ({ data }) => import.meta.env.DEV || !data.isDraft,
+    ({ data }) => import.meta.env.DEV || !data.isDraft || data.isPrivate,
   );
-  const catFreqs = allPosts.reduce(
+  // Category counts cover listed posts only, so a private draft never shows up in them.
+  const listedPosts = allPosts.filter(({ data }) => import.meta.env.DEV || !data.isDraft);
+  const catFreqs = listedPosts.reduce(
     (acc, post) => {
       post.data.categories.forEach((cat: string) => {
         if (!acc[cat]) {

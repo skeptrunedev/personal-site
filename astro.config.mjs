@@ -54,7 +54,7 @@ export default defineConfig({
   },
   integrations: [
     markdoc(),
-    sitemap(),
+    sitemap({ filter: (page) => !page.includes("/posts/private-") }),
     icon(),
     mdx(),
   ],

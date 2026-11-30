@@ -1,7 +1,7 @@
 #!/bin/bash
 mkdir -p dist/markdown
 
-find dist/html -type f -name "*.html" | while read -r file; do
+find dist/html -type f -name "*.html" -not -path "dist/html/posts/private-*" | while read -r file; do
     relative_path="${file#dist/html/}"
     
     dest_path="dist/markdown/${relative_path%.html}.md"

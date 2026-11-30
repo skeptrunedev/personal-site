@@ -28,3 +28,5 @@ venv
 
 # LLM feature cache for notebooks
 llm_feature_cache/
+# private drafts: built unlisted + noindex, never committed
+src/content/blog-posts/private/
